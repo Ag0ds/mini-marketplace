@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  directUrl         = env("DIRECT_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+enum UserRole { 
+  CLIENT 
+  PROVIDER 
+  }
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  provider  ProviderProfile?
+  clientBookings Booking[]         @relation("ClientBookings")
+  notifications  Notification[]
+}
+
+model ServiceType {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  services Service[]
+}
+
+model ProviderProfile {
+  id        String  @id @default(cuid())
+  userId    String  @unique
+  user      User    @relation(fields: [userId], references: [id])
+  bio       String?
+  city      String?
+  district  String?
+  address   String?
+  lat       Float?
+  lon       Float?
+  services  Service[]
+  availabilityRules       AvailabilityRule[]
+  availabilityExceptions  AvailabilityException[]
+  providerBookings        Booking[]             @relation("ProviderBookings")
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [id])
+  typeId      Int
+  type        ServiceType @relation(fields: [typeId], references: [id]) // <-- adicionada
+
+  name        String
+  description String
+
+  photos      ServicePhoto[]
+  variations  ServiceVariation[]
+
+  @@index([providerId])
+  @@index([typeId])
+
+  bookings Booking[]
+}
+
+model ServiceVariation {
+  id          String  @id @default(cuid())
+  serviceId   String
+  service     Service @relation(fields: [serviceId], references: [id])
+  name        String
+  priceCents  Int
+  durationMin Int
+  multiDay    Boolean @default(false)
+  bookings Booking[]
+}
+
+model ServicePhoto {
+  id        String  @id @default(cuid())
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id])
+  url       String
+}
+
+enum ExceptionType { 
+  OPEN 
+  CLOSE 
+  }
+
+model AvailabilityRule {
+  id         String  @id @default(cuid())
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id])
+  weekday    Int
+  startTime  String
+  endTime    String
+  @@index([providerId, weekday])
+}
+
+model AvailabilityException {
+  id         String  @id @default(cuid())
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id])
+  date       DateTime
+  type       ExceptionType
+  startTime  String?
+  endTime    String?
+  @@index([providerId, date])
+}
+
+enum BookingStatus { 
+  CONFIRMED 
+  CANCELED 
+  }
+
+model Booking {
+  id           String  @id @default(cuid())
+  clientId     String
+  client       User     @relation("ClientBookings", fields: [clientId], references: [id])
+
+  providerId   String
+  provider         ProviderProfile @relation("ProviderBookings", fields: [providerId], references: [id])
+
+  serviceId    String
+  service      Service @relation(fields: [serviceId], references: [id])
+
+  variationId  String
+  variation    ServiceVariation @relation(fields: [variationId], references: [id])
+
+  startAt      DateTime
+  endAt        DateTime
+  status       BookingStatus @default(CONFIRMED)
+  createdAt    DateTime @default(now())
+
+  @@index([providerId, startAt])
+  @@index([clientId, startAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String   
+  payload   Json?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
